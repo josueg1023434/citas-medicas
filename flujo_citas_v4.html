@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Workflow — Citas Médicas</title>
+<script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: system-ui, sans-serif; background: #f0f2f5; min-height: 100vh; padding: 28px 16px; color: #333; }
+.wrap { max-width: 900px; margin: auto; }
+h1 { font-size: 20px; font-weight: 600; color: #1a5fa8; margin-bottom: 4px; }
+.sub { font-size: 13px; color: #777; margin-bottom: 20px; }
+
+/* CARGA EXCEL */
+.excel-bar { background: #fff; border: 1px solid #e0e0e0; border-radius: 10px; padding: 14px 18px; margin-bottom: 18px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.excel-bar label { font-size: 13px; color: #555; white-space: nowrap; }
+.excel-bar input[type=file] { font-size: 13px; flex: 1; min-width: 0; }
+.badge-medicos { font-size: 12px; background: #e3f2fd; color: #1565c0; padding: 4px 10px; border-radius: 20px; white-space: nowrap; }
+.badge-medicos.ok { background: #e8f5e9; color: #2e7d32; }
+.hint { font-size: 12px; color: #999; }
+
+/* GRID */
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+@media(max-width:620px){ .grid { grid-template-columns: 1fr; } }
+.card { background: #fff; border: 1px solid #e0e0e0; border-radius: 12px; padding: 20px; }
+.card-title { font-size: 15px; font-weight: 600; color: #1a5fa8; margin-bottom: 16px; }
+label { font-size: 13px; color: #666; display: block; margin-bottom: 4px; }
+input[type=text], input[type=email], input[type=date], select {
+  width: 100%; padding: 8px 10px; border: 1px solid #ddd; border-radius: 8px;
+  font-size: 14px; color: #333; margin-bottom: 14px; background: #fff;
+}
+input:focus, select:focus { outline: none; border-color: #1a5fa8; }
+.btn { width: 100%; padding: 10px; background: #1a5fa8; color: #fff; border: none; border-radius: 8px; font-size: 14px; font-weight: 600; cursor: pointer; margin-top: 4px; }
+.btn:hover { background: #155090; }
+.btn:disabled { background: #aaa; cursor: not-allowed; }
+
+/* STEPS */
+.step { display: flex; align-items: flex-start; gap: 12px; padding: 10px 0; border-bottom: 1px solid #f0f0f0; }
+.step:last-child { border-bottom: none; }
+.dot { width: 28px; height: 28px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 600; flex-shrink: 0; border: 1px solid #ddd; background: #f5f5f5; color: #aaa; transition: all .3s; }
+.dot.ok   { background: #e8f5e9; color: #2e7d32; border-color: #a5d6a7; }
+.dot.err  { background: #ffebee; color: #c62828; border-color: #ef9a9a; }
+.dot.spin { background: #e3f2fd; color: #1565c0; border-color: #90caf9; animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.step-title { font-size: 14px; font-weight: 500; }
+.step-sub { font-size: 12px; color: #888; margin-top: 2px; }
+
+/* RESULTADO */
+.result { border-radius: 10px; padding: 14px 16px; margin-top: 16px; border: 1.5px solid; display: none; }
+.result.ok  { background: #e8f5e9; border-color: #2e7d32; }
+.result.err { background: #ffebee; border-color: #c62828; }
+.result-title { font-size: 15px; font-weight: 600; }
+.result.ok  .result-title { color: #1b5e20; }
+.result.err .result-title { color: #b71c1c; }
+.result-msg { font-size: 13px; margin-top: 4px; }
+.result.ok  .result-msg { color: #2e7d32; }
+.result.err .result-msg { color: #c62828; }
+.btn-reset { background: none; border: none; font-size: 12px; color: #888; cursor: pointer; text-decoration: underline; margin-top: 10px; display: none; }
+
+/* TABLA HORARIOS */
+.horarios-wrap { margin-top: 20px; background: #fff; border: 1px solid #e0e0e0; border-radius: 12px; padding: 16px 18px; }
+.horarios-wrap h3 { font-size: 14px; font-weight: 600; color: #1a5fa8; margin-bottom: 12px; }
+table.ht { width: 100%; border-collapse: collapse; font-size: 13px; }
+table.ht th { background: #f0f4fa; color: #1a5fa8; font-weight: 600; padding: 7px 10px; text-align: left; border-bottom: 2px solid #dce6f5; }
+table.ht td { padding: 7px 10px; border-bottom: 1px solid #f0f0f0; color: #444; }
+table.ht tr:last-child td { border-bottom: none; }
+.si  { color: #2e7d32; font-weight: 600; }
+.no  { color: #c62828; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>&#9877; Workflow — Citas Médicas</h1>
+  <p class="sub">Complete el formulario. Si la cita es aceptada, el paciente recibe el correo automáticamente.</p>
+
+  <!-- BARRA EXCEL -->
+  <div class="excel-bar">
+    <label>&#128196; Cargar horarios:</label>
+    <input type="file" id="archivoExcel" accept=".xlsx,.xls" onchange="cargarExcel(this)">
+    <span class="badge-medicos" id="badgeMedicos">Sin cargar — usando horarios por defecto</span>
+    <span class="hint">Formato: Medico | Especialidad | Lunes…Viernes (SI/NO)</span>
+  </div>
+
+  <div class="grid">
+    <!-- FORMULARIO -->
+    <div class="card">
+      <div class="card-title">&#128197; Solicitud de cita</div>
+      <label>Nombre del paciente</label>
+      <input type="text" id="nombre" placeholder="Ej. María Torres" oninput="resetFlow()">
+      <label>Correo del paciente</label>
+      <input type="email" id="email" placeholder="paciente@correo.com" oninput="resetFlow()">
+      <label>Especialidad</label>
+      <select id="especialidad" onchange="actualizarEspecialidades(); resetFlow()">
+        <option value="">— seleccionar —</option>
+      </select>
+      <label>Médico</label>
+      <select id="medico" onchange="resetFlow()">
+        <option value="">— seleccionar —</option>
+      </select>
+      <label>Fecha solicitada</label>
+      <input type="date" id="fecha" oninput="resetFlow()">
+      <label>Seguro médico</label>
+      <select id="seguro" onchange="resetFlow()">
+        <option value="">— seleccionar —</option>
+        <option>IESS</option>
+        <option>Seguro privado</option>
+        <option>Particular</option>
+      </select>
+      <button class="btn" id="btnEnviar" onclick="validar()">&#10148; Enviar solicitud</button>
+      <button onclick="limpiarTodo()" style="width:100%;padding:8px;margin-top:8px;background:none;border:1px solid #ddd;border-radius:8px;font-size:13px;color:#888;cursor:pointer;" onmouseover="this.style.background='#f5f5f5'" onmouseout="this.style.background='none'">&#8635;&#65039; Limpiar formulario y recargar horarios</button>
+    </div>
+
+    <!-- VALIDACIONES -->
+    <div class="card">
+      <div class="card-title">&#10003; Validaciones del workflow</div>
+      <div class="step"><div class="dot" id="d1">1</div><div><div class="step-title">Datos completos</div><div class="step-sub" id="s1">Pendiente</div></div></div>
+      <div class="step"><div class="dot" id="d2">2</div><div><div class="step-title">Disponibilidad del médico</div><div class="step-sub" id="s2">Pendiente</div></div></div>
+      <div class="step"><div class="dot" id="d3">3</div><div><div class="step-title">Fecha válida</div><div class="step-sub" id="s3">Pendiente</div></div></div>
+      <div class="step"><div class="dot" id="d4">4</div><div><div class="step-title">Cobertura del seguro</div><div class="step-sub" id="s4">Pendiente</div></div></div>
+      <div class="step"><div class="dot" id="d5">&#9993;</div><div><div class="step-title">Envío de correo</div><div class="step-sub" id="s5">Pendiente</div></div></div>
+      <div class="result" id="resultado">
+        <div class="result-title" id="rTitulo"></div>
+        <div class="result-msg" id="rMsg"></div>
+      </div>
+      <button class="btn-reset" id="btnReset" onclick="resetFlow()">&#8635; Nueva solicitud</button>
+    </div>
+  </div>
+
+  <!-- TABLA HORARIOS -->
+  <div class="horarios-wrap" id="tablaWrap" style="display:none;">
+    <h3>&#128203; Horarios cargados desde Excel</h3>
+    <table class="ht" id="tablaHorarios"></table>
+  </div>
+</div>
+
+<script>
+const SVC = 'service_6m3a48g';
+const TPL = 'template_b0e1766';
+const KEY = 'gooq7Py4Eigxc28DZ';
+emailjs.init(KEY);
+
+const DIAS_IDX = { 'Lunes':1, 'Martes':2, 'Miercoles':3, 'Miércoles':3, 'Jueves':4, 'Viernes':5 };
+const DIAS_NOMBRE = ['domingo','lunes','martes','miércoles','jueves','viernes','sábado'];
+
+const coberturas = {
+  'IESS':           ['Medicina general','Pediatría','Cardiología'],
+  'Seguro privado': ['Medicina general','Pediatría','Cardiología','Dermatología'],
+  'Particular':     ['Medicina general','Pediatría','Cardiología','Dermatología']
+};
+
+let medicos = {
+  'Dr. Ramírez':  { especialidad: 'Medicina general', dias: [1,2,3,4,5] },
+  'Dra. Vega':    { especialidad: 'Pediatría',        dias: [1,3,5] },
+  'Dr. Mora':     { especialidad: 'Cardiología',      dias: [2,4] },
+  'Dra. Salcedo': { especialidad: 'Dermatología',     dias: [1,2,4,5] }
+};
+
+function cargarExcel(input) {
+  const file = input.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    const wb = XLSX.read(e.target.result, { type: 'array' });
+    const ws = wb.Sheets[wb.SheetNames[0]];
+    const rows = XLSX.utils.sheet_to_json(ws, { defval: '' });
+
+    const nuevosMedicos = {};
+    rows.forEach(row => {
+      const nombre = (row['Medico'] || row['Médico'] || '').trim();
+      const esp    = (row['Especialidad'] || '').trim();
+      if (!nombre || !esp) return;
+      const diasDisp = [];
+      Object.keys(DIAS_IDX).forEach(d => {
+        const val = (row[d] || '').toString().toUpperCase().trim();
+        if (val === 'SI' || val === 'SÍ' || val === '1' || val === 'TRUE') diasDisp.push(DIAS_IDX[d]);
+      });
+      nuevosMedicos[nombre] = { especialidad: esp, dias: [...new Set(diasDisp)] };
+    });
+
+    if (Object.keys(nuevosMedicos).length === 0) {
+      alert('No se encontraron médicos. Revisa que el Excel tenga las columnas: Medico, Especialidad, Lunes, Martes, Miercoles, Jueves, Viernes');
+      return;
+    }
+
+    medicos = nuevosMedicos;
+    document.getElementById('badgeMedicos').textContent = Object.keys(medicos).length + ' médicos cargados ✓';
+    document.getElementById('badgeMedicos').className = 'badge-medicos ok';
+    poblarEspecialidades();
+    renderTabla(rows);
+    resetFlow();
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+function poblarEspecialidades() {
+  const sel = document.getElementById('especialidad');
+  const esps = [...new Set(Object.values(medicos).map(m => m.especialidad))].sort();
+  sel.innerHTML = '<option value="">— seleccionar —</option>';
+  esps.forEach(e => { const o = document.createElement('option'); o.value = e; o.textContent = e; sel.appendChild(o); });
+  document.getElementById('medico').innerHTML = '<option value="">— seleccionar —</option>';
+}
+
+function actualizarEspecialidades() {
+  const esp = document.getElementById('especialidad').value;
+  const selM = document.getElementById('medico');
+  selM.innerHTML = '<option value="">— seleccionar —</option>';
+  Object.entries(medicos).forEach(([nombre, data]) => {
+    if (data.especialidad === esp) {
+      const o = document.createElement('option'); o.value = nombre; o.textContent = nombre; selM.appendChild(o);
+    }
+  });
+}
+
+function renderTabla(rows) {
+  const wrap = document.getElementById('tablaWrap');
+  const tabla = document.getElementById('tablaHorarios');
+  const cols = ['Medico','Especialidad','Lunes','Martes','Miercoles','Jueves','Viernes'];
+  let html = '<tr>' + cols.map(c => `<th>${c}</th>`).join('') + '</tr>';
+  rows.forEach(row => {
+    html += '<tr>' + cols.map(c => {
+      const v = (row[c] || '').toString().trim();
+      const upper = v.toUpperCase();
+      if (['SI','SÍ','1','TRUE'].includes(upper)) return `<td class="si">SI</td>`;
+      if (['NO','0','FALSE'].includes(upper)) return `<td class="no">NO</td>`;
+      return `<td>${v}</td>`;
+    }).join('') + '</tr>';
+  });
+  tabla.innerHTML = html;
+  wrap.style.display = 'block';
+}
+
+function setDot(i, tipo, txt) {
+  const d = document.getElementById('d'+i);
+  d.className = 'dot ' + tipo;
+  d.textContent = tipo==='ok' ? '✓' : tipo==='err' ? '✗' : tipo==='spin' ? '↻' : (i===5 ? '✉' : i);
+  document.getElementById('s'+i).textContent = txt;
+}
+
+function resetFlow() {
+  for(let i=1;i<=5;i++) setDot(i, '', i===5 ? 'Pendiente' : 'Pendiente');
+  document.getElementById('resultado').style.display = 'none';
+  document.getElementById('btnReset').style.display = 'none';
+  document.getElementById('btnEnviar').disabled = false;
+}
+
+function mostrar(ok, titulo, msg) {
+  const r = document.getElementById('resultado');
+  r.className = 'result ' + (ok ? 'ok' : 'err');
+  r.style.display = 'block';
+  document.getElementById('rTitulo').textContent = (ok ? '✓ ' : '✗ ') + titulo;
+  document.getElementById('rMsg').textContent = msg;
+  document.getElementById('btnReset').style.display = 'block';
+  document.getElementById('btnEnviar').disabled = false;
+}
+
+function delay(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+async function validar() {
+  resetFlow();
+  document.getElementById('btnEnviar').disabled = true;
+
+  const nombre   = document.getElementById('nombre').value.trim();
+  const email    = document.getElementById('email').value.trim();
+  const esp      = document.getElementById('especialidad').value;
+  const medicoNombre = document.getElementById('medico').value;
+  const fecha    = document.getElementById('fecha').value;
+  const seguro   = document.getElementById('seguro').value;
+
+  await delay(350);
+
+  if (!nombre || !email || !esp || !medicoNombre || !fecha || !seguro) {
+    setDot(1,'err','Faltan datos obligatorios');
+    for(let i=2;i<=5;i++) setDot(i,'','No evaluado');
+    mostrar(false,'Cita rechazada','Complete todos los campos antes de enviar.');
+    return;
+  }
+  setDot(1,'ok','Todos los campos completos'); await delay(450);
+
+  const sel = new Date(fecha+'T00:00:00');
+  const dia = sel.getDay();
+  const medicoData = medicos[medicoNombre];
+
+  if (!medicoData || !medicoData.dias.includes(dia)) {
+    setDot(2,'err', medicoNombre + ' no atiende ese día');
+    for(let i=3;i<=5;i++) setDot(i,'','No evaluado');
+    mostrar(false,'Cita rechazada', medicoNombre + ' no tiene disponibilidad ese día.');
+    return;
+  }
+  setDot(2,'ok', medicoNombre + ' disponible'); await delay(400);
+
+  const hoy = new Date(); hoy.setHours(0,0,0,0);
+  if (sel <= hoy) {
+    setDot(3,'err','La fecha ya pasó');
+    for(let i=4;i<=5;i++) setDot(i,'','No evaluado');
+    mostrar(false,'Cita rechazada','Elija una fecha futura.');
+    return;
+  }
+  setDot(3,'ok','Fecha futura válida'); await delay(400);
+
+  if (!(coberturas[seguro]||[]).includes(esp)) {
+    setDot(4,'err', seguro + ' no cubre esta especialidad');
+    setDot(5,'','No evaluado');
+    mostrar(false,'Cita rechazada', seguro + ' no cubre ' + esp + '.');
+    return;
+  }
+  setDot(4,'ok','Cobertura confirmada'); await delay(400);
+
+  setDot(5,'spin','Enviando correo...');
+  const fechaStr = DIAS_NOMBRE[dia] + ' ' + sel.toLocaleDateString('es-EC');
+
+  try {
+    await emailjs.send(SVC, TPL, {
+      to_email: email, email: email,
+      nombre, especialidad: esp, medico: medicoNombre,
+      fecha: fechaStr, seguro, estado: 'Confirmada'
+    });
+    setDot(5,'ok','Correo enviado a ' + email);
+    mostrar(true,'Cita aceptada', 'Cita con ' + medicoNombre + ' el ' + fechaStr + '. Correo enviado a ' + email + '.');
+  } catch(e) {
+    setDot(5,'err','Error al enviar correo');
+    mostrar(false,'Error en correo','Validaciones OK pero falló el envío: ' + (e.text||e.message||JSON.stringify(e)));
+  }
+}
+
+poblarEspecialidades();
+actualizarEspecialidades();
+
+function limpiarTodo() {
+  document.getElementById('nombre').value = '';
+  document.getElementById('email').value = '';
+  document.getElementById('fecha').value = '';
+  document.getElementById('archivoExcel').value = '';
+  document.getElementById('seguro').selectedIndex = 0;
+  document.getElementById('badgeMedicos').textContent = 'Sin cargar — usando horarios por defecto';
+  document.getElementById('badgeMedicos').className = 'badge-medicos';
+  document.getElementById('tablaWrap').style.display = 'none';
+  medicos = {
+    'Dr. Ramírez':  { especialidad: 'Medicina general', dias: [1,2,3,4,5] },
+    'Dra. Vega':    { especialidad: 'Pediatría',        dias: [1,3,5] },
+    'Dr. Mora':     { especialidad: 'Cardiología',      dias: [2,4] },
+    'Dra. Salcedo': { especialidad: 'Dermatología',     dias: [1,2,4,5] }
+  };
+  poblarEspecialidades();
+  resetFlow();
+}
+</script>
+</body>
+</html>

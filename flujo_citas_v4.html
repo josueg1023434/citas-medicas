@@ -318,6 +318,10 @@ async function validar() {
     });
     setDot(5,'ok','Correo enviado a ' + email);
     mostrar(true,'Cita aceptada', 'Cita con ' + medicoNombre + ' el ' + fechaStr + '. Correo enviado a ' + email + '.');
+    fetch('https://script.google.com/macros/s/AKfycbzHZ0VxrYVe8P03KiUkrcTj-t5nA5PJg14fnij769uWqZmmWHdfUU9MDmPW4MljqZQJ/exec', {
+      method: 'POST',
+      body: JSON.stringify({ nombre, email, especialidad: esp, medico: medicoNombre, fecha: fechaStr, seguro })
+    }).catch(() => {});
   } catch(e) {
     setDot(5,'err','Error al enviar correo');
     mostrar(false,'Error en correo','Validaciones OK pero falló el envío: ' + (e.text||e.message||JSON.stringify(e)));

@@ -320,6 +320,8 @@ async function validar() {
     mostrar(true,'Cita aceptada', 'Cita con ' + medicoNombre + ' el ' + fechaStr + '. Correo enviado a ' + email + '.');
     fetch('https://script.google.com/macros/s/AKfycbzHZ0VxrYVe8P03KiUkrcTj-t5nA5PJg14fnij769uWqZmmWHdfUU9MDmPW4MljqZQJ/exec', {
       method: 'POST',
+      mode: 'no-cors',
+      headers: { 'Content-Type': 'text/plain' },
       body: JSON.stringify({ nombre, email, especialidad: esp, medico: medicoNombre, fecha: fechaStr, seguro })
     }).catch(() => {});
   } catch(e) {
